@@ -147,6 +147,20 @@ struct GameEntityBasevU : GameEntityvU {
 
 struct GameObjectInfo {
     uint hash[4];
+
+    // mod stuff
+    std::function<void()> update;
+    std::function<void()> lateUpdate;
+    std::function<void()> staticUpdate;
+    std::function<void()> draw;
+    std::function<void(void *)> create;
+    std::function<void()> stageLoad;
+    std::function<void()> editorLoad;
+    std::function<void()> editorDraw;
+    std::function<void()> serialize;
+    std::function<void(GameObject*)> staticLoad;
+
+    /* og stuff
     void (*update)(void);
     void (*lateUpdate)(void);
     void (*staticUpdate)(void);
@@ -157,10 +171,18 @@ struct GameObjectInfo {
     void (*editorDraw)(void);
     void (*serialize)(void);
     void (*staticLoad)(void *sVars);
+    */
     GameObject **sVars;
     int entityClassSize;
     int staticClassSize;
+    GameObjectInfo *inherited;
     const char *name;
+};
+
+struct ModSVInfo{
+    QByteArray name;
+    GameObject **sVars;
+    uint size;
 };
 
 struct SceneInfo {
@@ -462,10 +484,12 @@ public:
 
     int revision                            =  3;
     int error                               =  0;
+    QString dllName                         = "";
     byte *globalVariablesPtr                = nullptr;
     void (*globalVarsInitCB)(void *globals) = nullptr;
 
     QList<GameObjectInfo> gameObjectList;
+    QMap<uint*, ModSVInfo> sVars;
 
 private:
     GameObject *blankObject = nullptr;

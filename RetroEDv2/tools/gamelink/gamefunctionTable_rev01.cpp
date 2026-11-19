@@ -401,7 +401,7 @@ void InitFunctionTables()
     ADD_RSDK_FUNCTION(FunctionTable_AddEnumVariable, AddEnumVariable);
 
     // Printing (Rev01)
-    ADD_RSDK_FUNCTION(FunctionTable_PrintMessage, BlankFunction);
+    ADD_RSDK_FUNCTION(FunctionTable_PrintMessage, FunctionTable::PrintLog);
 }
 
 

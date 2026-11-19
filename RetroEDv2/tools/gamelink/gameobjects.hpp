@@ -32,6 +32,63 @@ struct TypeGroupList {
     QList<ushort> entries;
 };
 
+struct StateHook {
+    void (*state)();
+    bool (*hook)(bool skippedState);
+    bool priority;
+};
+
+struct ObjectHook {
+    byte hash[0x10];
+    GameObject **sVars;
+};
+
+namespace ModTable
+{
+    enum ModSuper {
+        SUPER_UPDATE,
+        SUPER_LATEUPDATE,
+        SUPER_STATICUPDATE,
+        SUPER_DRAW,
+        SUPER_CREATE,
+        SUPER_STAGELOAD,
+        SUPER_EDITORLOAD,
+        SUPER_EDITORDRAW,
+        SUPER_SERIALIZE
+    };
+
+    void SuperInternal(GameObjectInfo *super, enum ModSuper callback, void *data);
+    void ModRegisterGlobals();
+    void ModRegisterObjectv5(GameObject **sVars, GameObject **modSVars, const char *name, uint entityClassSize, uint staticClassSize,
+                             uint modClassSize, void (*update)(void), void (*lateUpdate)(void), void (*staticUpdate)(void),
+                             void (*draw)(void), void (*create)(void *), void (*stageLoad)(void),
+                             void (*editorLoad)(void), void (*editorDraw)(void), void (*serialize)(void), const char *inherited);
+    void ModRegisterObjectv5U(GameObject **sVars, GameObject **modSVars, const char *name, uint entityClassSize, uint staticClassSize,
+                             uint modClassSize, void (*update)(void), void (*lateUpdate)(void), void (*staticUpdate)(void),
+                             void (*draw)(void), void (*create)(void *), void (*stageLoad)(void),
+                             void (*editorLoad)(void), void (*editorDraw)(void), void (*serialize)(void), std::function<void(GameObject *)> staticLoad, const char *inherited);
+    void ModRegisterObjectv5_STD(GameObject **sVars, GameObject **modSVars, const char *name, uint entityClassSize, uint staticClassSize,
+                             uint modClassSize, std::function<void()> update, std::function<void()> lateUpdate, std::function<void()> staticUpdate, std::function<void()> draw,
+                             std::function<void(void *)> create, std::function<void()> stageLoad, std::function<void()> editorLoad,
+                             std::function<void()> editorDraw, std::function<void()> serialize, const char *inherited);
+    void ModRegisterObjectv5U_STD(GameObject **sVars, GameObject **modSVars, const char *name, uint entityClassSize, uint staticClassSize,
+                              uint modClassSize, std::function<void()> update, std::function<void()> lateUpdate, std::function<void()> staticUpdate, std::function<void()> draw,
+                              std::function<void(void *)> create, std::function<void()> stageLoad, std::function<void()> editorLoad,
+                              std::function<void()> editorDraw, std::function<void()> serialize, std::function<void(GameObject *)> staticLoad, const char *inherited);
+    void ModRegisterObjectHook(GameObject **sVars, const char *name);
+    void ModOverloadObject(GameObject **sVars, const char *name, uint entityClassSize, uint staticClassSize,
+                         std::function<void()> update, std::function<void()> lateUpdate, std::function<void()> staticUpdate, std::function<void()> draw,
+                         std::function<void(void *)> create, std::function<void()> stageLoad, std::function<void()> editorLoad,
+                         std::function<void()> editorDraw, std::function<void()> serialize, std::function<void(GameObject *)> staticLoad);
+
+    void* ModGetGlobals(void);
+    void ModSuper(int classID, enum ModSuper callback, void *data);
+
+    void RegisterStaticVariablesGL(int gameLinkPos, GameObject **sVars, const char *name, uint classSize);
+
+    GameObjectInfo *GetOverloadedObjectInfo(QString name);
+
+}
 namespace FunctionTable
 {
 void RegisterObjectv5(GameObject **sVars, const char *name, uint entityClassSize, uint staticClassSize,
@@ -39,10 +96,18 @@ void RegisterObjectv5(GameObject **sVars, const char *name, uint entityClassSize
                       void (*draw)(void), void (*create)(void *), void (*stageLoad)(void),
                       void (*editorLoad)(void), void (*editorDraw)(void), void (*serialize)(void));
 void RegisterObjectv5U(GameObject **sVars, const char *name, uint entityClassSize, uint staticClassSize,
-                       void (*update)(void), void (*lateUpdate)(void), void (*staticUpdate)(void),
-                       void (*draw)(void), void (*create)(void *), void (*stageLoad)(void),
-                       void (*editorLoad)(void), void (*editorDraw)(void), void (*serialize)(void),
-                       void (*staticLoad)(void *sVars));
+                      void (*update)(void), void (*lateUpdate)(void), void (*staticUpdate)(void),
+                      void (*draw)(void), void (*create)(void *), void (*stageLoad)(void),
+                      void (*editorLoad)(void), void (*editorDraw)(void), void (*serialize)(void),
+                      void (*staticLoad)(void *sVars));
+void RegisterObjectv5_STD(GameObject **sVars, const char *name, uint entityClassSize, uint staticClassSize,
+                      std::function<void()> update, std::function<void()> lateUpdate, std::function<void()> staticUpdate, std::function<void()> draw,
+                      std::function<void(void *)> create, std::function<void()> stageLoad, std::function<void()> editorLoad,
+                      std::function<void()> editorDraw, std::function<void()> serialize);
+void RegisterObjectv5U_STD(GameObject **sVars, const char *name, uint entityClassSize, uint staticClassSize,
+                      std::function<void()> update, std::function<void()> lateUpdate, std::function<void()> staticUpdate, std::function<void()> draw,
+                      std::function<void(void *)> create, std::function<void()> stageLoad, std::function<void()> editorLoad,
+                      std::function<void()> editorDraw, std::function<void()> serialize, void (*staticLoad)(GameObject *));
 
 void RegisterStaticVariables(GameObject **sVars, const char *name, uint classSize);
 
@@ -65,4 +130,6 @@ void BreakForeachLoop();
 
 bool32 CheckOnScreen(void *entity, Vector2<int> *range);
 bool32 CheckPosOnScreen(Vector2<int> *position, Vector2<int> *range);
+
+void PrintLog(int mode, const char *message, ...);
 } // namespace FunctionTable

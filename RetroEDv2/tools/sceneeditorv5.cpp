@@ -26,6 +26,8 @@
 #include "sceneproperties/tileseteditor.hpp"
 
 #include "sceneproperties/confirmgamelink.hpp"
+//extern std::vector<StateHook> stateHookList;
+extern std::vector<ObjectHook> objectHookList;
 
 TileSelector::TileSelector(QWidget *parent) : QWidget(parent), parentPtr((SceneEditorv5 *)parent)
 {
@@ -470,9 +472,28 @@ SceneEditorv5::SceneEditorv5(QWidget *parent) : QWidget(parent), ui(new Ui::Scen
         if (info->sVars && *info->sVars) {
             CallGameEvent(info->name, SceneViewer::EVENT_STATICLOAD, NULL);
 
+            for (int l = 0; l < gameLinks.count(); l++){
+                if (gameLinks[l].sVars.find(info->hash) != gameLinks[l].sVars.end()){
+                    auto sVars = gameLinks[l].sVars.value(info->hash);
+                    ModTable::RegisterStaticVariablesGL(l, sVars.sVars, sVars.name, sVars.size);
+                }
+            }
+
             GameObject *sVars = *info->sVars;
             sVars->objectID   = objectID;
             sVars->active     = ACTIVE_NORMAL;
+
+        }
+
+        QList<GameObjectInfo> *gameObjList = &v5Editor->gameLinks.first().gameObjectList;
+        for(int h = 0; h < (int)objectHookList.size(); h++){
+            for (int i = 0; i < gameObjList->count(); ++i) {
+                if (memcmp(gameLinks.first().gameObjectList[i].hash, objectHookList[h].hash, (0x10 * sizeof(byte))) == 0){
+                    if (objectHookList[h].sVars && gameLinks.first().gameObjectList[i].sVars)
+                        objectHookList[h].sVars = gameLinks.first().gameObjectList[i].sVars;
+                    break;
+                }
+            }
         }
 
         if (gameConfig.readFilter) {
@@ -1234,12 +1255,13 @@ SceneEditorv5::SceneEditorv5(QWidget *parent) : QWidget(parent), ui(new Ui::Scen
         // Maybe lazy and there's an actual way of finding out the vars, buuuuuuuuuut...
         UnloadGameLinks();
 
-        gameLinkPath = dataPath + "/../";
-        LoadGameLinks();
-
         // As a fail-safe, try loading a game.dll from the game manager path
         gameLinkPath = WorkingDirManager::workingDir + "/../";
         LoadGameLinks();
+
+        gameLinkPath = dataPath + "/../";
+        LoadGameLinks();
+
 
         InitGameLink();
 
@@ -1515,14 +1537,15 @@ SceneEditorv5::SceneEditorv5(QWidget *parent) : QWidget(parent), ui(new Ui::Scen
         ConfirmGameLink *confirmDlg = new ConfirmGameLink;
         confirmDlg->exec();
 
-        gameLinkPath = dataPath + "/../";
-        LoadGameLinks();
-
         // Load dlls to act as a fallback
         if (!appConfig.baseDataManager[ENGINE_v5].dataPath.isEmpty()) {
             gameLinkPath = WorkingDirManager::workingDir + "/../";
             LoadGameLinks();
         }
+
+        gameLinkPath = dataPath + "/../";
+        LoadGameLinks();
+
         InitGameLink();
 
         viewer->startTimer();
@@ -2021,12 +2044,13 @@ bool SceneEditorv5::event(QEvent *event)
             if (!appConfig.baseDataManager[ENGINE_v5].dataPath.isEmpty())
                 WorkingDirManager::workingDir = appConfig.baseDataManager[ENGINE_v5].dataPath + "/";
 
-            gameLinkPath = dataPath + "/../";
-            LoadGameLinks();
-
             // As a fail-safe, try loading a game.dll from the game manager path
             gameLinkPath = WorkingDirManager::workingDir + "/../";
             LoadGameLinks();
+
+            gameLinkPath = dataPath + "/../";
+            LoadGameLinks();
+
 
             InitGameLink();
             viewer->startTimer();
@@ -3435,14 +3459,15 @@ void SceneEditorv5::LoadScene(QString scnPath, QString gcfPath, byte sceneVer)
     if (!appConfig.baseDataManager[ENGINE_v5].dataPath.isEmpty())
         WorkingDirManager::workingDir = appConfig.baseDataManager[ENGINE_v5].dataPath + "/";
 
-    gameLinkPath = dataPath + "/../";
-    LoadGameLinks();
-
     // Load dlls to act as a fallback
     if (!appConfig.baseDataManager[ENGINE_v5].dataPath.isEmpty()) {
         gameLinkPath = WorkingDirManager::workingDir + "/../";
         LoadGameLinks();
     }
+
+    gameLinkPath = dataPath + "/../";
+    LoadGameLinks();
+
 
     // loading
     QString pth      = scnPath;
@@ -4197,6 +4222,7 @@ void SceneEditorv5::UnloadGameLinks()
         gameLinks[l].unload();
     }
     gameLinks.clear();
+    objectHookList.clear();
 
     dataStorage[DATASET_STG].usedStorage = 0;
     dataStorage[DATASET_STG].entryCount  = 0;
@@ -4266,10 +4292,29 @@ void SceneEditorv5::InitGameLink()
                             true);
 
             CallGameEvent(info->name, SceneViewer::EVENT_STATICLOAD, NULL);
-
+            for (int l = 0; l < gameLinks.count(); l++){
+                if (gameLinks[l].sVars.find(info->hash) != gameLinks[l].sVars.end()){
+                    auto sVars = gameLinks[l].sVars.value(info->hash);
+                    ModTable::RegisterStaticVariablesGL(l, sVars.sVars, sVars.name, sVars.size);
+                }
+            }
             GameObject *sVars = *info->sVars;
             sVars->objectID   = i;
             sVars->active     = ACTIVE_NORMAL;
+
+        }
+    }
+    for (int i = 0; i < viewer->objects.count(); ++i) {
+        for(int h = 0; h < (int)objectHookList.size(); h++){
+            for (int l = 0; l < gameLinks.count(); l++){
+                for (int o = 0; o < gameLinks[l].gameObjectList.count(); o++){
+                    if (memcmp(gameLinks[l].gameObjectList[o].hash, objectHookList[h].hash, (0x10 * sizeof(byte))) == 0){
+                        if (objectHookList[h].sVars && gameLinks[l].gameObjectList[o].sVars)
+                            *objectHookList[h].sVars = *gameLinks[l].gameObjectList[o].sVars;
+                        break;
+                    }
+                }
+            }
         }
     }
 
@@ -4983,7 +5028,7 @@ GameObjectInfo *SceneEditorv5::GetObjectInfo(QString name)
     uint hash[4];
     memcpy(hash, data, 0x10 * sizeof(byte));
 
-    for (auto &link : gameLinks) {
+    for (auto &link : gameLinks){
         for (int i = 0; i < link.gameObjectList.count(); ++i) {
             if (memcmp(hash, link.gameObjectList[i].hash, 0x10 * sizeof(byte)) == 0) {
                 return &link.gameObjectList[i];
@@ -5189,7 +5234,7 @@ bool SceneEditorv5::CallGameEvent(QString objName, byte eventID, SceneEntity *en
             viewer->sceneInfoV1.entitySlot = 0;
 
             // editor defaults!
-            // GetGameEntityVariables(entity, entity->gameEntity);
+            //GetGameEntityVariables(entity, entity->gameEntity);
             break;
         }
 

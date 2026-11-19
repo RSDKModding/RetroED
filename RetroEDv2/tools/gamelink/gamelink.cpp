@@ -5,8 +5,8 @@
 void BlankFunction() {}
 
 #define ADD_RSDK_FUNCTION(id, func) RSDKFunctionTable[id] = (void *)func;
-#define ADD_API_FUNCTION(id, func)  APIFunctionTable[id] = (void *)func;
-#define ADD_MOD_FUNCTION(id, func)  modFunctionTable[id] = (void *)func;
+#define ADD_API_FUNCTION(id, func)  APIFunctionTable[id]  = (void *)func;
+#define ADD_MOD_FUNCTION(id, func)  modFunctionTable[id]  = (void *)func;
 
 byte *gameGlobalVariablesPtr                = NULL;
 void (*gameGlobalVarsInitCB)(void *globals) = NULL;
@@ -14,6 +14,9 @@ void (*gameGlobalVarsInitCB)(void *globals) = NULL;
 #include "gamefunctionTable_rev01.cpp"
 #include "gamefunctionTable_rev02.cpp"
 #include "gamefunctionTable_rev0U.cpp"
+
+extern QMap<uint, uint> superLevels;
+extern int inheritLevel;
 
 namespace FunctionTable
 {
@@ -109,6 +112,24 @@ enum ModFunctionTableIDs {
     ModTable_CopyCollisionMask,
     ModTable_GetCollisionInfo,
 
+    // ModApiv3
+    ModTable_HookPublicFunction,
+    ModTable_GetRetroPlatform,
+    ModTable_IOOpen,
+    ModTable_IORead,
+    ModTable_IOSeek,
+    ModTable_IOTell,
+    ModTable_IOClose,
+    ModTable_IOWrite,
+    ModTable_FileExists,
+    ModTable_GetGameTitle,
+    ModTable_SetGameTitle,
+    ModTable_LoadPaletteLegacy,
+    ModTable_DrawDevString,
+    ModTable_GetChannelAttributes,
+    ModTable_AddDevMenuCharacter,
+    ModTable_GetActiveDevMenuCharacter,
+    ModTable_OpenModMenu,
     ModTable_Count,
 };
 
@@ -120,14 +141,15 @@ void InitModFunctionTable()
     // Mod Function Table
     // ============================
 
+    using namespace ModTable;
     // Registration & Core
-    ADD_MOD_FUNCTION(ModTable_RegisterGlobals, BlankFunction);
-    ADD_MOD_FUNCTION(ModTable_RegisterObject, BlankFunction);
-    ADD_MOD_FUNCTION(ModTable_RegisterObjectSTD, BlankFunction);
-    ADD_MOD_FUNCTION(ModTable_RegisterObjectHook, BlankFunction);
-    ADD_MOD_FUNCTION(ModTable_FindObject, BlankFunction);
-    ADD_MOD_FUNCTION(ModTable_GetGlobals, BlankFunction);
-    ADD_MOD_FUNCTION(ModTable_Super, BlankFunction);
+    ADD_MOD_FUNCTION(ModTable_RegisterGlobals, ModRegisterGlobals);
+    ADD_MOD_FUNCTION(ModTable_RegisterObject, ModRegisterObjectv5);
+    ADD_MOD_FUNCTION(ModTable_RegisterObjectSTD, ModRegisterObjectv5_STD);
+    ADD_MOD_FUNCTION(ModTable_RegisterObjectHook, ModRegisterObjectHook);
+    ADD_MOD_FUNCTION(ModTable_FindObject, FindObject);
+    ADD_MOD_FUNCTION(ModTable_GetGlobals, ModGetGlobals);
+    ADD_MOD_FUNCTION(ModTable_Super, ModSuper);
 
     // Mod Info
     ADD_MOD_FUNCTION(ModTable_LoadModInfo, BlankFunction);
@@ -224,6 +246,28 @@ void InitModFunctionTable()
     ADD_MOD_FUNCTION(ModTable_FindRWallPosition, BlankFunction);
     ADD_MOD_FUNCTION(ModTable_CopyCollisionMask, BlankFunction);
     ADD_MOD_FUNCTION(ModTable_GetCollisionInfo, BlankFunction);
+
+
+    ADD_MOD_FUNCTION(ModTable_HookPublicFunction, BlankFunction);
+    ADD_MOD_FUNCTION(ModTable_GetRetroPlatform, BlankFunction);
+    ADD_MOD_FUNCTION(ModTable_IOOpen, BlankFunction);
+    ADD_MOD_FUNCTION(ModTable_IORead, BlankFunction);
+    ADD_MOD_FUNCTION(ModTable_IOSeek, BlankFunction);
+    ADD_MOD_FUNCTION(ModTable_IOTell, BlankFunction);
+    ADD_MOD_FUNCTION(ModTable_IOClose, BlankFunction);
+    ADD_MOD_FUNCTION(ModTable_IOWrite, BlankFunction);
+    ADD_MOD_FUNCTION(ModTable_FileExists, BlankFunction);
+    ADD_MOD_FUNCTION(ModTable_GetGameTitle, BlankFunction);
+    ADD_MOD_FUNCTION(ModTable_SetGameTitle, BlankFunction);
+    ADD_MOD_FUNCTION(ModTable_LoadPaletteLegacy, BlankFunction);
+    ADD_MOD_FUNCTION(ModTable_DrawDevString, BlankFunction);
+    ADD_MOD_FUNCTION(ModTable_GetChannelAttributes, BlankFunction);
+    ADD_MOD_FUNCTION(ModTable_AddDevMenuCharacter, BlankFunction);
+    ADD_MOD_FUNCTION(ModTable_GetActiveDevMenuCharacter, BlankFunction);
+    ADD_MOD_FUNCTION(ModTable_OpenModMenu, BlankFunction);
+
+    superLevels.clear();
+    inheritLevel = 0;
 }
 
 } // namespace FunctionTable
@@ -258,9 +302,11 @@ void GameLink::LinkGameObjects(QString gameName)
     }
     // 0x000000c1 = wrong architecture
     void (*linkGameLogic)(void *) = NULL;
+    void (*linkModLogic)(void *) = NULL;
 
     if (logicLib->isLoaded()) {
         linkGameLogic = (void (*)(void *))logicLib->resolve("LinkGameLogicDLL");
+        linkModLogic = (void (*)(void *))logicLib->resolve("LinkModLogic");
 
         int *RSDKRevision = (int *)logicLib->resolve("RSDKRevision");
         if (RSDKRevision){
@@ -271,6 +317,7 @@ void GameLink::LinkGameObjects(QString gameName)
                 return;
             } else {
                 revision = *RSDKRevision;
+                dllName  = QFileInfo(gameName).fileName();
             }
         }
     }
@@ -318,6 +365,8 @@ void GameLink::LinkGameObjects(QString gameName)
                 info.modFunctionTable  = &FunctionTable::modFunctionTable;
 
                 linkGameLogic(&info);
+                if (linkModLogic)
+                    linkModLogic(&info);
                 break;
             }
 
@@ -341,6 +390,8 @@ void GameLink::LinkGameObjects(QString gameName)
                 info.modFunctionTable  = &FunctionTable::modFunctionTable;
 
                 linkGameLogic(&info);
+                if (linkModLogic)
+                    linkModLogic(&info);
                 break;
             }
         }
@@ -351,13 +402,12 @@ void GameLink::LinkGameObjects(QString gameName)
         if (globalVarsInitCB)
             globalVarsInitCB(globalVariablesPtr);
 
-        PrintLog("Sucessfully linked game logic!");
+        PrintLog(QString("Sucessfully linked game logic %1!").arg(dllName));
         PrintLog(QString("Linked %1 objects!").arg(gameObjectList.count()));
     }
     else {
         PrintLog("Failed to link game logic...");
     }
-
     for (int i = 0; i < gameObjectList.count(); ++i) {
         if (gameObjectList[i].sVars)
             *gameObjectList[i].sVars = NULL;

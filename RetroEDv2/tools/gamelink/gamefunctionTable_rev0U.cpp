@@ -533,7 +533,7 @@ void InitFunctionTables()
     ADD_RSDK_FUNCTION(FunctionTable_SaveUserFile, BlankFunction); // save use file to exe dir
 
     // Printing (Rev02)
-    ADD_RSDK_FUNCTION(FunctionTable_PrintLog, BlankFunction);
+    ADD_RSDK_FUNCTION(FunctionTable_PrintLog, FunctionTable::PrintLog);
     ADD_RSDK_FUNCTION(FunctionTable_PrintText, BlankFunction);
     ADD_RSDK_FUNCTION(FunctionTable_PrintString, BlankFunction);
     ADD_RSDK_FUNCTION(FunctionTable_PrintUInt32, BlankFunction);
